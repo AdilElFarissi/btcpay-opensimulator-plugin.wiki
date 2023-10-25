@@ -1,4 +1,4 @@
-### Welcome to The BTCPay OpenSimulator Plugin wiki!
+<h3>Welcome to The BTCPay OpenSimulator Plugin wiki!</h3>
 <p>
 The OpenSimulator Plugin targets an audiance that already have a bit of experience not only with the technical part of Opensimulator but also with the HyperGrid economy and the ways to conduct an inWorld business... In majority standalones or grids operators, 3D hosting providers, contents creators and merchants, free or paid educative services and all kind of non-profit entities and organizations.
 </p>
@@ -21,6 +21,6 @@ Each script in the "LSL Scripts" section is provided with a scripting helper tha
 </p>
 <p>
 For the scripters:<br>
-The scripts in the "LSL Scripts" section was made with 2 states and each handle a part of the process. So, you have just to read the default state to get the authorization part and the authorized state to get the invoicing part.
+The scripts in the "LSL Scripts" section was made with 2 states and each handle a part of the process. So, you have just to read the _**default **_state to get the authorization part and the _**authorized **_state to get the invoicing part.
 You can also merge both states in one and adapt them to your own cases of use. 
 </p>
