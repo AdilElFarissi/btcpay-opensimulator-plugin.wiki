@@ -21,6 +21,6 @@ Each script in the "LSL Scripts" section is provided with a scripting helper tha
 </p>
 <p>
 For the scripters:<br>
-The scripts in the "LSL Scripts" section was made with 2 states and each handle a part of the process. So, you have just to read the <b><i>default</b></i> state to get the authorization part and the <b><i>authorized<b><i> state to get the invoicing part.
+The scripts in the "LSL Scripts" section was made with 2 states and each handle a part of the process. So, you have just to read the <b><i>default</b></i> state to get the authorization part and the <b><i>authorized</b></i> state to get the invoicing part.
 You can also merge both states in one and adapt them to your own cases of use. 
 </p>
