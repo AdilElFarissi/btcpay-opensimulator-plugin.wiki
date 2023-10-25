@@ -1,4 +1,4 @@
-<h3>Welcome to The BTCPay OpenSimulator Plugin wiki!</h3>
+<b>Welcome to The BTCPay OpenSimulator Plugin wiki!</b>
 <p>
 The OpenSimulator Plugin targets an audiance that already have a bit of experience not only with the technical part of Opensimulator but also with the HyperGrid economy and the ways to conduct an inWorld business... In majority standalones or grids operators, 3D hosting providers, contents creators and merchants, free or paid educative services and all kind of non-profit entities and organizations.
 </p>
