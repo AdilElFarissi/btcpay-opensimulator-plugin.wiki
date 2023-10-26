@@ -28,7 +28,7 @@ key avatar
     <a href="https://wiki.secondlife.com/wiki/Touch_start" target="_blank" >touch_start</a>(integer a){
         if(<a href="https://wiki.secondlife.com/wiki/LlDetectedKey" target="_blank" >llDetectedKey(0)</a> == <a href="https://wiki.secondlife.com/wiki/LlGetOwner" target="_blank" >llGetOwner()</a>){
             avatar = <a href="https://wiki.secondlife.com/wiki/LlGetOwner" target="_blank" >llGetOwner()</a>;
-            <span style="color: #f00;">authorization("check")</span>;
+            <b>authorization("check")</b>;
         }
         else{
             <a href="https://wiki.secondlife.com/wiki/LlInstantMessage" target="_blank" >llInstantMessage</a>(<a href="https://wiki.secondlife.com/wiki/LlDetectedKey" target="_blank" >llDetectedKey(0)</a>,"You are not the owner of this item!");
@@ -122,7 +122,7 @@ key authorizationRequest_id
     }
 </code></pre>
 <p>
-For the new objects, the plugin returns the following Json that set the object's hover text to <span style="color: #f00;">"Out Of Service - Unknown Object"</span> and makes the object only useable by it's owner. Also, clicking the object opens a blue box ( <a href="https://wiki.secondlife.com/wiki/LlDialog" target="_blank" >llDialog</a> ) that invite the owner to register this object...
+For the new objects, the plugin returns the following Json that set the object's hover text to <i>"Out Of Service - Unknown Object"</i> and makes the object only useable by it's owner. Also, clicking the object opens a blue box ( <a href="https://wiki.secondlife.com/wiki/LlDialog" target="_blank" >llDialog</a> ) that invite the owner to register this object...
 </p>
 <pre><code>{"status":"unknown"}</code></pre>
 <p>
@@ -145,10 +145,10 @@ Or
 <pre><code>{"status":"fail","authorized":"False"}</code></pre>
 <ul>
     <li>
-    <b>"success":</b> means that the object was successfully saved in the plugin database and appear in the "Pending Authorizations" box in the "Authorizations Manager" section. Now the object's hover text show <span style="color: #f00;">"Out Of Service - Missing Authorization"</span> and the click open a blue box ( <a href="https://wiki.secondlife.com/wiki/LlLoadURL" target="_blank" >llLoadURL</a> ) that invite the owner to open her/his BTCPay store > plugin to authorize the object...
+    <b>"success":</b> means that the object was successfully saved in the plugin database and appear in the "Pending Authorizations" box in the "Authorizations Manager" section. Now the object's hover text show <i>"Out Of Service - Missing Authorization"</i> and the click open a blue box ( <a href="https://wiki.secondlife.com/wiki/LlLoadURL" target="_blank" >llLoadURL</a> ) that invite the owner to open her/his BTCPay store > plugin to authorize the object...
         </li>
         <li>
-            <b>"fail":</b> mean something gose wrong in the registration part. The object' hover text will show <span style="color: #f00;">"Out Of Service - Fatal Error"</span> and the click open a blue box ( <a href="https://wiki.secondlife.com/wiki/LlLoadURL" target="_blank" >llLoadURL</a> ) that invite the owner to open her/his BTCPay store > plugin to investigate and fix...
+            <b>"fail":</b> mean something gose wrong in the registration part. The object' hover text will show <i>"Out Of Service - Fatal Error"</i> and the click open a blue box ( <a href="https://wiki.secondlife.com/wiki/LlLoadURL" target="_blank" >llLoadURL</a> ) that invite the owner to open her/his BTCPay store > plugin to investigate and fix...
         </li>
     </ul>
 	<p>
@@ -167,4 +167,229 @@ Or
    
 
 #### The Invoicing Process
-Under construction - coming soon !
+<p>For the invoicing part, the scripts do the majority of the job in term of verifications and the invoice request building and have a dedicated state (authorized) and a function. But before all, is important to know how the script protect itself and your store.
+    </p>
+    For each use, the script:
+    <ul>
+        <li>Allow only one avatar at time (current user) to request an invoice and interact with the object while processing.</li>
+        <li>Allow only one invoice per avatar at time. If the current user click the object while processing, a blue box will appear inviting her/him to open the current invoice page.</li>
+        <li>Request from Opensimulator a single time use and destructible endpoint URL using <a href="https://wiki.secondlife.com/wiki/LlRequestURL" target="_blank" >llRequestURL()</a> to capture the BTCPay notifications. 
+        The life and the validity time of the generated endpoint depends on the invoice status and your store settings. The current endpoint is destroyed by <a href="https://wiki.secondlife.com/wiki/LlReleaseURL" target="_blank" >llReleaseURL()</a> in the reset() function when the invoice status is "expired" or "confirmed" or when the invoice was marked ("invalid" or "complete"). </li>
+        <li>Generate a single time use random UUID and set it as "orderId" in the invoice parameters. The orderID play the role of a session ID and is destroyed by the reset() function.</li>
+        <li>Check if the IP of the incoming notifications sender is the same as the "allowedHttpInIP" in the global variables.</li>
+        <li>Check if the notification "url" start with the "BTCPayServerURL" that you have set in the global variables.</li>
+        <li>Check if the notification "invoiceId" and the "orderId" are the same as the inMemory invoiceID and orderID.</li>
+        <li>Reset the script / object and purge all the current invoice data at the end of the processing.</li>
+        <li>Handles errors and make the object "Out Of Service" if needed.</li>
+    </ul>
+<p>
+So, let's see this as LSL code by extending a bit the previous code... 
+<br> In this example we will chain (on click) the authorization() and the invoice request using the plugin return in case of an authorized object to call the requestInvoice() function.
+</p>
+<pre><code>/* Global variables needed in this code:
+key authorizationRequest_id
+key IPNEndpointRequest_id
+key avatar
+string invoiceID
+string invoiceURL
+string orderID
+string txStatus
+integer active
+*/
+    <a href="https://wiki.secondlife.com/wiki/Touch_start" target="_blank" >touch_start</a>(integer n){
+        if (avatar == NULL_KEY){
+            avatar = <a href="https://wiki.secondlife.com/wiki/LlDetectedKey" target="_blank" >llDetectedKey(0)</a>;
+            active = TRUE;
+            <span style="color:#f00;">authorization("check")</span>;
+        }
+        else if (avatar != <a href="https://wiki.secondlife.com/wiki/LlDetectedKey" target="_blank" >llDetectedKey(0)</a>){
+            <a href="https://wiki.secondlife.com/wiki/LlInstantMessage" target="_blank" >llInstantMessage</a>(<a href="https://wiki.secondlife.com/wiki/LlDetectedKey" target="_blank" >llDetectedKey(0)</a>, "This device is in use!/nPlease wait...");
+        }
+        else if (active && avatar == <a href="https://wiki.secondlife.com/wiki/LlDetectedKey" target="_blank" >llDetectedKey(0)</a> && txStatus != ""){
+            <a href="https://wiki.secondlife.com/wiki/LlInstantMessage" target="_blank" >llInstantMessage</a>(avatar, "\nTransaction in progress!\nYour invoice ID is:\n"+ invoiceID +"\\nInvoice page at:\\n"+ invoiceURL +"\nPlease wait...");
+            <a href="https://wiki.secondlife.com/wiki/LlLoadURL" target="_blank" >llLoadURL</a>(avatar, "Click to open the payment page.\nYour invoice ID is : "+ invoiceID +"\\nThank you for your payment!", invoiceURL);
+        }
+    }
+    <a href="https://wiki.secondlife.com/wiki/Http_response" target="_blank" >http_response</a>(key id, integer status, list metaData, string Response){
+        if (status == 200 ){
+            if (id == authorizationRequest_id){
+                if(<a href="http://opensimulator.org/wiki/OsStringIndexOf" target="_blank" >osStringIndexOf</a>(Response,"ospError",0) == -1){ /* if not an Error */
+                    string authStatus = <a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(Response,["status"]);
+                    string authorized = <a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(Response,["authorized"]);
+                    if(authStatus == "registred" && authorized == "True"){
+                        /* We request our endpoint to capture the BTCPay notifications and is set later under http_request event */
+                        IPNEndpointRequest_id = <a href="https://wiki.secondlife.com/wiki/LlRequestURL" target="_blank" >llRequestURL()</a>;
+                        /* We cast a random key to string and set the invoice parameter "orderId". */
+                        orderID = (string)<a href="https://wiki.secondlife.com/wiki/LlGenerateKey" target="_blank" >llGenerateKey()</a>;
+                        /* If all the other invoice parameters are set, we fire the requestInvoice() function. */
+                        requestInvoice();
+                        txStatus = "new";
+                    }
+                }
+            }
+        }
+    }
+</code></pre>
+
+<p>
+The endpoint URL and the BTCPay notifications are captured by the <a href="https://wiki.secondlife.com/wiki/Http_request" target="_blank" >http_request</a> event handler. 
+For example we get the endpoint URL requested by the <a href="https://wiki.secondlife.com/wiki/LlRequestURL" target="_blank" >llRequestURL()</a> and set the invoice parameter "serverIpn" like this:
+</p>
+<pre><code>/* Global variables needed in this code:
+key IPNEndpointRequest_id
+string IPNEndpointURL
+*/
+    <a href="https://wiki.secondlife.com/wiki/Http_request" target="_blank" >http_request</a>(key id, string method, string body){
+        if (id == IPNEndpointRequest_id && method == URL_REQUEST_GRANTED){
+            IPNEndpointURL = body;
+            <a href="https://wiki.secondlife.com/wiki/LlHTTPResponse" target="_blank" >llHTTPResponse</a>(id, 200, ""); 
+        }
+    }
+</code></pre>
+<p>
+The requestInvoice() function build and POST the invoice request to your BTCPay instance and must be called only after setting or populating the invoice parameters from the the script variables:
+</p>
+<pre><code>/* Global variables needed in this code:   
+string BTCPayServerURL
+string storeID
+string currency
+string price
+string defaultPaymentMethod
+string orderID
+string IPNEndpointURL
+string checkoutDesc
+string notificationEmail
+string redirectURL
+string checkoutQueryString
+key requestInvoice_id
+*/
+requestInvoice(){
+    string formData = "";
+    formData += "storeId="+  <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(storeID);
+    formData += "&price="+  <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(price);
+    formData += "&currency="+  <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(currency);
+    formData += "&defaultPaymentMethod="+  <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(defaultPaymentMethod);
+    formData += "&orderId="+  <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(orderID);
+    formData += "&serverIpn="+  <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(IPNEndpointURL);   
+    if (checkoutDesc != ""){
+        formData += "&checkoutDesc="+ <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(checkoutDesc);
+    }
+    if (redirectURL != ""){
+        formData += "&browserRedirect="+ <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(redirectURL);
+    }
+    if (notificationEmail != ""){
+        formData += "&notifyEmail="+ <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(notificationEmail);
+    }
+    if (checkoutQueryString != ""){
+        formData += "&checkoutQueryString="+ <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(checkoutQueryString);
+    }
+    string posData =  "{
+                    'AppType':'AppNameOrReference',
+                    'PayerName':'"+ <a href="http://opensimulator.org/wiki/OsKey2Name" target="_blank" >osKey2Name</a>(avatar) +"',
+                    'PayerUUID':'"+ (string)avatar +"',
+                    'ObjectName':'"+ <a href="https://wiki.secondlife.com/wiki/LlGetObjectName" target="_blank" >llGetObjectName()</a> +"',
+                    'ObjectUUID':'"+ <a href="https://wiki.secondlife.com/wiki/LlGetKey" target="_blank" >llGetKey()</a> +"' 
+                    }";
+    formData += "&posData=" +  <a href="https://wiki.secondlife.com/wiki/LlEscapeURL" target="_blank" >llEscapeURL</a>(posData);
+    requestInvoice_id = <a href="https://wiki.secondlife.com/wiki/LlHTTPRequest" target="_blank" >llHTTPRequest</a>(
+        BTCPayServerURL +"/opensim/invoices",
+        [
+            HTTP_METHOD,"POST",
+            HTTP_MIMETYPE,"application/x-www-form-urlencoded",
+            HTTP_BODY_MAXLENGTH,16384,
+            HTTP_VERIFY_CERT,FALSE, /* FALSE for 127.0.0.1 else TRUE */
+            HTTP_CUSTOM_HEADER,"x-opensim-store-id",storeID,
+            HTTP_CUSTOM_HEADER,"x-opensim-owner-home-url", <a href="http://opensimulator.org/wiki/OsGetAvatarHomeURI" target="_blank" >osGetAvatarHomeURI</a>(<a href="https://wiki.secondlife.com/wiki/LlGetOwner" target="_blank" >llGetOwner()</a>),
+            HTTP_CUSTOM_HEADER,"x-opensim-object-host-url", <a href="http://opensimulator.org/wiki/OsGetGridHomeURI" target="_blank" >osGetGridHomeURI</a>()
+        ],
+        formData );
+}</code></pre>
+<p>
+In the plugin side, for each incoming invoice request, the plugin verify the following points:
+</p>
+       <ul>
+        <li>If the store ID is valid...</li>
+        <li>If the price is not zero and the script's endpoint and the order ID are not empty...</li>
+        <li>If the request headers contain some <a href="https://wiki.secondlife.com/wiki/LlHTTPRequest" target="_blank" >llHTTPRequest</a> specific headers needed for the authorization verification...</li>
+        <li>If the the avatar and the object from their respective origins are authorized to create invoices in the store...</li>
+        <li>If the posData is under 500 characters...</li>
+       </ul>
+<p>
+If all is OK, the plugin use the form data to create the invoice and return the invoice ID and URL that are handled under <a href="https://wiki.secondlife.com/wiki/Http_response" target="_blank" >http_response</a>
+     and open a blue box ( <a href="https://wiki.secondlife.com/wiki/LlLoadURL" target="_blank" >llLoadURL</a> ) that invite the user to open the invoice page.
+</p>
+<pre><code>/* Global variables needed in this code:
+key avatar
+key requestInvoice_id
+string invoiceID
+string invoiceURL
+*/
+    <a href="https://wiki.secondlife.com/wiki/Http_response" target="_blank" >http_response</a>(key id, integer status, list metaData, string Response){
+        if (status == 200 ){
+            if (id == requestInvoice_id){
+                invoiceID = <a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(Response, ["invoiceId"]);
+                invoiceURL = <a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(Response, ["invoiceUrl"]);
+                <a href="https://wiki.secondlife.com/wiki/LlLoadURL" target="_blank" >llLoadURL</a>(avatar, "Click to open the payment page.\nYour invoice ID is : "+ invoiceID, invoiceURL);
+            }
+        }
+        else {
+            llOwnerSay("\nStatus :"+ status +"\nError : \n"+ Response);
+            reset();
+        }
+    }
+</code></pre>
+<p>
+At this point of the processing, the script is in wait of the user payment and the BTCPay notifications to perform some verifications and actions based on the notification data.
+The notifications are captured by the <a href="https://wiki.secondlife.com/wiki/Http_request" target="_blank" >http_request</a> event handler:
+</p>
+<pre><code>/* Global variables needed in this code:
+string BTCPayServerURL
+string allowedHttpInIP
+key avatar
+string invoiceID
+string orderID
+*/
+    <a href="https://wiki.secondlife.com/wiki/Http_request" target="_blank" >http_request</a>(key id, string method, string body){
+        if (<a href="https://wiki.secondlife.com/wiki/LlGetHTTPHeader" target="_blank" >llGetHTTPHeader</a>(id, "x-remote-ip") == allowedHttpInIP && <a href="http://opensimulator.org/wiki/OsStringIndexOf" target="_blank" >osStringIndexOf</a>(<a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(body,["url"]), BTCPayServerURL,0) > -1){
+            string invoiceOrderId = <a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(body, ["orderId"]);
+            string invoiceId = <a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(body, ["id"]);
+            string invoiceStatus = <a href="https://wiki.secondlife.com/wiki/LlJsonGetValue" target="_blank" >llJsonGetValue</a>(body, ["status"]);
+            if (method == "POST" && invoiceOrderId == orderID && invoiceId == invoiceID){
+                if(invoiceStatus == "expired" || invoiceStatus == "invalid"){
+                    /* The invoice expired or marked invalid. We inform the owner and the user... */
+                    <a href="https://wiki.secondlife.com/wiki/LlInstantMessage" target="_blank" >llInstantMessage</a>(avatar, "Operation Fail!\nInvoice ID: "+ invoiceID +" status is "+ invoiceStatus +".\nPlease try again or contact "+ llKey2Name(llGetOwner()) +" and provide your invoice ID: \n"+ invoiceID +"\nif you did a payment.");
+                    if (notifications){
+                        <a href="https://wiki.secondlife.com/wiki/LlOwnerSay" target="_blank" >llOwnerSay</a>("\nWarning: Invoice ID:\n"+ invoiceID +" Fail!\nStatus is "+ invoiceStatus);
+                    }
+                    /* We return status 200 to BTCPay... */
+                    <a href="https://wiki.secondlife.com/wiki/LlHTTPResponse" target="_blank" >llHTTPResponse</a>(id, 200, "");
+                    /* And the script reset the object and make it available for the next user. */
+                    reset();
+                }
+                else if (invoiceStatus == "paid"){
+                    /* The invoice was paid but not fully confirmed yet... We inform the user and the owner...*/
+                    <a href="https://wiki.secondlife.com/wiki/LlInstantMessage" target="_blank" >llInstantMessage</a>(avatar, "\nThank you for your...\nInvoice ID: "+ invoiceID +" is paid and in wait of the usual confirmations.");
+                    if (notifications){
+                        <a href="https://wiki.secondlife.com/wiki/LlOwnerSay" target="_blank" >llOwnerSay</a>("\n"+ <a href="http://opensimulator.org/wiki/OsKey2Name" target="_blank" >osKey2Name</a>(avatar) +" donated "+ price +" "+ currency +"!\nYou have recived: "+ llJsonGetValue(body, ["btcPrice"]) +" "+ defaultPaymentMethod +".\nInvoice ID: "+ invoiceID +" Paid (waiting confirmations).");
+                    }
+                    /* We return status 200 to BTCPay... */
+                    <a href="https://wiki.secondlife.com/wiki/LlHTTPResponse" target="_blank" >llHTTPResponse</a>(id, 200, "");
+                }
+                else if (invoiceStatus == "confirmed" || invoiceStatus == "complete"){
+                    /* Now is the delivery time! The invoice was fully paid and confirmed. We inform the user and the owner and the object must do what is supposed to do after a successful payment. */
+                    <a href="https://wiki.secondlife.com/wiki/LlInstantMessage" target="_blank" >llInstantMessage</a>(avatar, "\nThank you for your...(purchase, donation...)\nInvoice ID: "+ invoiceID +" was fully paid and confirmed.");
+                    if (notifications == TRUE){
+                        <a href="https://wiki.secondlife.com/wiki/LlOwnerSay" target="_blank" >llOwnerSay</a>("\nInvoice ID: " + invoiceID +" Confirmed.");
+                    }
+                    /* We return status 200 to BTCPay... */
+                    <a href="https://wiki.secondlife.com/wiki/LlHTTPResponse" target="_blank" >llHTTPResponse</a>(id, 200, "");
+                    /* The End :) The invoice was successfully handled and done. Now is time to reset the object and make it available for the next user. */
+                    reset();
+                }
+            }
+        }
+        /* Just return status 200 to any */
+        <a href="https://wiki.secondlife.com/wiki/LlHTTPResponse" target="_blank" >llHTTPResponse</a>(id, 200, "");
+    }
+</code></pre>
+<p>And that it!</p>
