@@ -6,7 +6,7 @@ In Opensimulator, a <a href="https://wiki.secondlife.com/wiki/Getting_started_wi
 Between the LSL features, there is the <a href="https://wiki.secondlife.com/wiki/Category:LSL_HTTP" target="_blank">HTTP I/O</a> that we use to interconnect an inWorld object with a BTCPay instance and the main role of the Opensimulator plugin is to secure a bit this interactions with a simple permissions layer that only allow the invoices creation to the authorized 3D Objects / Avatars without exposing sensive data like the Greenfield API keys and protect your BTCPay instance / store in same time.
 </p>
 <p>
-<i>Note: The scripts in the "LSL Scripts" section was made with 2 states and each handle a part of the process. So, you have just to read the <b>"default"</b> state to get the authorization part and the <b>"authorized"</b> state to get the invoicing part. You can also merge both states in one and adapt them to your own cases of use.</i><br><br>So, let's see how this works...
+<i>Note: The scripts in the "LSL Scripts" section was made with 2 states and each handle a part of the process. So, you have just to read the <b>"default"</b> state to get the authorization part and the <b>"authorized"</b> state to get the invoicing part. You can also merge both states in one and adapt them to your own cases of use.</i><br><br>So, let's see how this works using the included scripts as example...
 </p>
 <p>
 Because the Opensimulator plugin may have to handle 100s if not 1000s objects, is not a bad idea to divide the load by 2 public endpoints:
