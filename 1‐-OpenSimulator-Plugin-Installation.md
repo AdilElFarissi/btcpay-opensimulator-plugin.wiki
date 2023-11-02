@@ -16,6 +16,7 @@ That it! you will find the OpenSimulator link add to the Plugins menu and you ar
 <br><img src="https://i.postimg.cc/15zYBmHX/restart-server.jpg">
 
 #### Manual Installation
+(Not Recommanded !)
 <img src="https://i.postimg.cc/7YgFTDgb/manual-install.jpg">
 <br>1- Click "Manage Plugins" in the left menu.
 <br>2- Scroll down to "Upload Plugin" and select the plugin file (.btcpay extension).
